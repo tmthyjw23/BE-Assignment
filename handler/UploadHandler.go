@@ -5,41 +5,85 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
+	// "path/filepath"
+	"time"
 )
 
 // Handler untuk proses upload
 func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
-	// 1. Batasi ukuran file (misal: 10MB)
-	r.ParseMultipartForm(10 << 20)
+	// Only allow POST method
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// batasi ukuran file yang diupload (misalnya 10MB)
+	r.ParseMultipartForm(10 << 20) // 10MB
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		http.Error(w, "File too large", http.StatusBadRequest)
+		return
+	}
 
-	// 2. Ambil file dari form input dengan name "myFile"
-	file, handler, err := r.FormFile("myFile")
+	file, header, err := r.FormFile("file")
 	if err != nil {
 		http.Error(w, "Error retrieving the file", http.StatusBadRequest)
 		return
 	}
 	defer file.Close()
 
-	fmt.Printf("Uploaded File: %+v\n", handler.Filename)
-	fmt.Printf("File Size: %+v\n", handler.Size)
-
-	// 3. Buat folder 'uploads' jika belum ada
-	os.MkdirAll("./uploads", os.ModePerm)
-
-	// 4. Simpan file ke direktori tujuan
-	dst, err := os.Create(filepath.Join("./uploads", handler.Filename))
+	// batasi jenis file yang diizinkan (misalnya hanya gambar)
+	buffer := make([]byte, 512)
+	_, err = file.Read(buffer)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Error reading the file", http.StatusInternalServerError)
+		return
+	}
+
+	fileType := http.DetectContentType(buffer)
+	fmt.Println("Detected file type:", fileType)
+
+	allowed := map[string]bool{
+		"image/jpeg": true,
+		"image/png":  true,
+	}
+
+	if !allowed[fileType] {
+		http.Error(w, "File type not allowed", http.StatusBadRequest)
+		return
+	}
+
+	ext := ""
+
+	if fileType == "image/jpeg" {
+		ext = ".jpg"
+	} else if fileType == "image/png" {
+		ext = ".png"
+	}
+
+	file.Seek(0,0)
+
+	// Checklist
+	// Batasi penamaan file
+	now := time.Now().Format("20060102150405")
+	filename := now + ext
+	fmt.Println("Uploaded file:", filename)
+	fmt.Println("File size:", header.Size)
+	fmt.Println("MIME Header:", header.Header)
+
+	// create destination file
+	dst, err := os.Create("./uploads/" + filename)
+	if err != nil {
+		http.Error(w, "Error creating the file", http.StatusInternalServerError)
 		return
 	}
 	defer dst.Close()
 
-	// 5. Copy isi file ke file tujuan
-	if _, err := io.Copy(dst, file); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	// copy the uploaded file to the destination file
+	_, err = io.Copy(dst, file)
+	if err != nil {
+		http.Error(w, "Error saving the file", http.StatusInternalServerError)
 		return
 	}
 
-	fmt.Fprintf(w, "Successfully Uploaded File: %s\n", handler.Filename)
+	w.WriteHeader(http.StatusCreated)
+	w.Write([]byte("File uploaded successfully"))
 }
