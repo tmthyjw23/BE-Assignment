@@ -63,7 +63,7 @@ func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Checklist
 	// Batasi penamaan file
-	now := time.Now().Format("20060102150405")
+	now := time.Now().Format("2006-01-02_15-04-05")
 	filename := now + ext
 	fmt.Println("Uploaded file:", filename)
 	fmt.Println("File size:", header.Size)
